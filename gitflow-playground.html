@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Git Flow 交互实验室</title>
+<style>
+  :root{
+    --bg:#0b0f16; --panel:#121826; --panel2:#171f30; --border:#263149;
+    --text:#e6edf7; --muted:#8a97ad; --accent:#6ea8ff;
+    --master:#ff5d8f; --develop:#45a3ff; --feature:#9b7bff;
+    --release:#ffb020; --hotfix:#ff6b4a; --ok:#3ddc97; --warn:#ffcc66; --err:#ff6b6b;
+    --mono:"SFMono-Regular",Consolas,"Liberation Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 15% -10%,#16223a 0%,transparent 60%),var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.5}
+  a{color:var(--accent)}
+  .wrap{max-width:1500px;margin:0 auto;padding:22px 22px 60px}
+  header h1{font-size:26px;margin:0 0 4px;letter-spacing:.3px}
+  header p{margin:0;color:var(--muted);font-size:14px}
+  .badge{display:inline-block;font:600 11px var(--mono);color:var(--accent);border:1px solid #2f4a7a;background:#132040;padding:3px 8px;border-radius:6px;vertical-align:middle;margin-left:8px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:18px;margin-top:18px}
+  @media(max-width:1050px){.layout{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--border);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  .card h2{font-size:14px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin:0;padding:14px 16px;border-bottom:1px solid var(--border)}
+  .graph-card{overflow:hidden}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);background:#0f1626}
+  .toolbar .sp{flex:1}
+  .stat{font:12px var(--mono);color:var(--muted);padding:4px 10px;border:1px solid var(--border);border-radius:20px;background:#0c1322}
+  .stat b{color:var(--text)}
+  #graphWrap{overflow:auto;position:relative;background-image:linear-gradient(#ffffff06 1px,transparent 1px),linear-gradient(90deg,#ffffff06 1px,transparent 1px);background-size:24px 24px}
+  svg{display:block}
+  .node{cursor:default}
+  .node circle{stroke:#0b0f16;stroke-width:2.5;transition:filter .2s}
+  .node text{font:600 10px var(--mono);fill:#0b0f16;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+  .node:hover circle{filter:drop-shadow(0 0 6px currentColor)}
+  .edge{fill:none;stroke-width:2.4;stroke-linecap:round;opacity:.85}
+  .edge.new{stroke-dasharray:500;animation:draw .7s ease forwards}
+  .node.new{animation:pop .5s cubic-bezier(.2,1.5,.4,1) both}
+  @keyframes draw{to{stroke-dasharray:0 500}}
+  @keyframes pop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+  .lane-label{font:600 11px var(--mono)}
+  .lane-bg{fill:#ffffff04}
+  .tagpill{font:700 10px var(--mono);fill:#0b0f16}
+  .headbone{font:700 10px var(--mono);fill:#0b0f16}
+  .side{display:flex;flex-direction:column;gap:18px;min-width:0}
+  .panel-body{padding:14px 16px}
+  .group{margin-bottom:16px}
+  .group:last-child{margin-bottom:0}
+  .group-title{font:700 11px var(--mono);letter-spacing:1px;color:var(--muted);margin-bottom:8px;display:flex;align-items:center;gap:6px}
+  .group-title .dot{width:8px;height:8px;border-radius:50%}
+  .row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  input[type=text]{flex:1;min-width:0;background:#0c1322;border:1px solid var(--border);color:var(--text);border-radius:8px;padding:9px 10px;font:13px var(--mono);outline:none}
+  input[type=text]:focus{border-color:var(--accent);box-shadow:0 0 0 3px #6ea8ff22}
+  button{cursor:pointer;border:1px solid var(--border);background:#1b2740;color:var(--text);border-radius:8px;padding:9px 11px;font-size:13px;font-weight:600;transition:.15s;white-space:nowrap}
+  button:hover{background:#233159;transform:translateY(-1px)}
+  button:active{transform:translateY(0)}
+  button.primary{background:#2456b8;border-color:#3f7be0}
+  button.primary:hover{background:#2c67d8}
+  button.ghost{background:transparent}
+  button.warn{background:#3a2a16;border-color:#7a5a24;color:var(--warn)}
+  button.danger{background:#3a1c24;border-color:#7a2e3e;color:#ff9db0}
+  button:disabled{opacity:.4;cursor:not-allowed;transform:none}
+  .btn-row{display:flex;gap:8px;flex-wrap:wrap}
+  .btn-row button{flex:1}
+  .explain{background:#0c1322;border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;padding:11px 12px;font-size:13px;min-height:74px}
+  .explain .t{font-weight:700;margin-bottom:4px;color:var(--text)}
+  .explain .d{color:var(--muted)}
+  .explain.err{border-left-color:var(--err)}
+  .explain.ok{border-left-color:var(--ok)}
+  .log{max-height:230px;overflow:auto;font-size:12px}
+  .log-item{padding:7px 4px;border-bottom:1px dashed #ffffff10;display:flex;gap:8px}
+  .log-item:last-child{border-bottom:0}
+  .log-ic{font:700 11px var(--mono);width:18px;height:18px;border-radius:50%;display:grid;place-items:center;flex:none;color:#0b0f16}
+  .log-item .txt b{display:block;font-size:12px}
+  .log-item .txt span{color:var(--muted)}
+  .tut-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .tut-step{font:600 10px var(--mono);padding:3px 7px;border-radius:5px;border:1px solid var(--border);color:var(--muted)}
+  .tut-step.active{border-color:var(--accent);color:var(--accent);background:#132040}
+  .tut-step.done{border-color:#2b6b4f;color:var(--ok)}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;padding:12px 16px;font-size:12px;color:var(--muted);border-top:1px solid var(--border)}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .hint{font-size:11px;color:var(--muted);margin-top:4px}
+  .flowbar{display:flex;gap:0;flex-wrap:wrap;margin:14px 0 0;font:11px var(--mono);color:var(--muted);align-items:center}
+  .flowbar span{padding:4px 8px;border:1px solid var(--border);border-radius:5px;background:#0f1626}
+  .flowbar em{font-style:normal;color:#41506a;padding:0 6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Git Flow 交互实验室 <span class="badge">INTERACTIVE SANDBOX</span></h1>
+    <p>动手操作每一条分支，观察提交图如何生长。所有操作都在浏览器内模拟，不会触碰你的真实仓库。</p>
+    <div class="flowbar">
+      <span style="border-color:var(--master);color:var(--master)">master</span><em>←</em>
+      <span style="border-color:var(--develop);color:var(--develop)">develop</span><em>←</em>
+      <span style="border-color:var(--feature);color:var(--feature)">feature/*</span><em>→</em>
+      <span style="border-color:var(--release);color:var(--release)">release/*</span><em>→</em>
+      <span style="border-color:var(--hotfix);color:var(--hotfix)">hotfix/*</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- LEFT -->
+    <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+      <div class="card graph-card">
+        <h2>提交图 · Commit Graph</h2>
+        <div class="toolbar">
+          <span class="stat">HEAD → <b id="statHead">develop</b></span>
+          <span class="stat">提交 <b id="statCommits">0</b></span>
+          <span class="stat">分支 <b id="statBranches">0</b></span>
+          <span class="sp"></span>
+          <button class="ghost" id="btnUndo" title="撤销上一步">↶ 撤销</button>
+          <button class="danger" id="btnReset" title="回到初始状态">↺ 重置</button>
+        </div>
+        <div id="graphWrap"><svg id="svg" width="900" height="420"></svg></div>
+        <div class="legend">
+          <span><i style="background:var(--master)"></i>master</span>
+          <span><i style="background:var(--develop)"></i>develop</span>
+          <span><i style="background:var(--feature)"></i>feature</span>
+          <span><i style="background:var(--release)"></i>release</span>
+          <span><i style="background:var(--hotfix)"></i>hotfix</span>
+          <span style="margin-left:auto">灰显分支 = 已删除（历史仍保留）</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>操作讲解 · What just happened</h2>
+        <div class="panel-body">
+          <div class="explain" id="explain">
+            <div class="t">欢迎 👋</div>
+            <div class="d">从右侧开始操作吧。先试着在 <b>develop</b> 上提交一次，或开启引导模式跟着步骤走一遍完整流程。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="side">
+      <div class="card">
+        <h2>控制台 · Actions</h2>
+        <div class="panel-body">
+          <!-- 引导 -->
+          <div class="group">
+            <div class="group-title"><span class="dot" style="background:var(--accent)"></span>引导教程</div>
+            <div class="tut-steps" id="tutSteps"></div>
+            <div class="btn-row">
+              <button class="primary" id="btnTutNext">下一步 ›</button>
+              <button class="ghost" id="btnTutAuto">▶ 自动演示</button>
+              <button class="ghost" id="btnTutOff">退出引导</button>
+            </div>
+            <div class="hint" id="tutHint" style="margin-top:8px">开启后，按提示点击对应按钮；做对了会自动进入下一步。</div>
+          </div>
+
+          <!-- 基础 -->
+          <div class="group">
+            <div class="group-title"><span class="dot" style="background:var(--develop)"></span>基础</div>
+            <div class="row">
+              <input type="text" id="inCommit" placeholder="提交信息，如：add login page" />
+              <button class="primary" id="btnCommit">提交</button>
+            </div>
+            <div class="hint">在当前分支（HEAD）上新增一个提交。</div>
+          </div>
+
+          <!-- feature -->
+          <div class="group">
+            <div class="group-title"><span class="dot" style="background:var(--feature)"></span>Feature 分支</div>
+            <div class="row">
+              <input type="text" id="inFeature" placeholder="功能名，如 user-profile" />
+            </div>
+            <div class="btn-row">
+              <button id="btnFeatureStart">＋ 开始</button>
+              <button id="btnFeatureFinish">✓ 完成</button>
+            </div>
+            <div class="hint">从 develop 切出；完成后合并回 develop 并删除。</div>
+          </div>
+
+          <!-- release -->
+          <div class="group">
+            <div class="group-title"><span class="dot" style="background:var(--release)"></span>Release 分支</div>
+            <div class="row">
+              <input type="text" id="inRelease" placeholder="版本号，如 1.0.0" />
+            </div>
+            <div class="btn-row">
+              <button id="btnReleaseStart">＋ 开始</button>
+              <button id="btnReleaseFinish">✓ 完成</button>
+            </div>
+            <div class="hint">从 develop 切出；完成后合并到 master（打 tag）和 develop。</div>
+          </div>
+
+          <!-- hotfix -->
+          <div class="group">
+            <div class="group-title"><span class="dot" style="background:var(--hotfix)"></span>Hotfix 分支</div>
+            <div class="row">
+              <input type="text" id="inHotfix" placeholder="版本号，如 1.0.1" />
+            </div>
+            <div class="btn-row">
+              <button id="btnHotfixStart">＋ 开始</button>
+              <button id="btnHotfixFinish">✓ 完成</button>
+            </div>
+            <div class="hint">从 master 切出；完成后合并到 master（打 tag）和 develop。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>操作日志 · History</h2>
+        <div class="panel-body"><div class="log" id="log"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const COLORS = {master:'#ff5d8f',develop:'#45a3ff',feature:'#9b7bff',release:'#ffb020',hotfix:'#ff6b4a'};
+
+  // ---------- state ----------
+  let state, undoStack = [], lastAddedId = null;
+  let tutorial = {on:false, step:0, timer:null, steps:[
+    {type:'commit', title:'① 在 develop 上提交', desc:'开发日常都在 develop 上进行。在“提交”框输入信息并点击提交。'},
+    {type:'featureStart', title:'② 开启 feature 分支', desc:'从 develop 切出 feature 分支来开发新功能，输入功能名后点“开始”。'},
+    {type:'commit', title:'③ 在 feature 上提交', desc:'现在 HEAD 已在 feature 分支，继续提交几次，观察新提交落在 feature 泳道。'},
+    {type:'featureFinish', title:'④ 完成 feature', desc:'点“完成”把功能合并回 develop，feature 分支随即被删除（历史仍保留）。'},
+    {type:'releaseStart', title:'⑤ 开启 release 分支', desc:'准备发版：从 develop 切出 release 分支，输入版本号（如 1.0.0）。'},
+    {type:'releaseFinish', title:'⑥ 完成 release', desc:'合并到 master 并打上版本 tag，同时回填 develop。点“完成”。'},
+    {type:'hotfixStart', title:'⑦ 线上紧急修复', desc:'从 master 切出 hotfix 分支，输入修复版本号（如 1.0.1）。'},
+    {type:'hotfixFinish', title:'⑧ 完成 hotfix', desc:'合并到 master（打 tag）并回填 develop。完成后一轮 Git Flow 就走完了！'}
+  ]};
+
+  function freshState(){
+    return {commits:[], branches:{}, order:[], head:null, col:0, fc:0, rc:0, hc:0, logs:[]};
+  }
+  function initBranch(st,name,type){
+    st.branches[name] = {name,type,head:null,deleted:false,from:null};
+    st.order.push(name);
+  }
+  function init(){
+    undoStack = [];
+    const st = freshState();
+    initBranch(st,'master','master');
+    initBranch(st,'develop','develop');
+    const c0 = addCommit(st,'master',[],'Initial commit');
+    st.branches.develop.head = c0; st.branches.develop.from = 'master';
+    st.head = 'develop';
+    state = st;
+    lastAddedId = null;
+    logEntry('info','已初始化','master 与 develop 就绪，当前在 develop。');
+    setExplain('欢迎 👋','从右侧开始操作。先提交一次，或开启引导模式跟完整流程走一遍。','');
+    render();
+  }
+  function addCommit(st,branch,parents,message){
+    const id = 'c'+(st.commits.length);
+    const c = {id,branch,parents:parents.slice(),message,col:st.col++,tag:null};
+    st.commits.push(c);
+    st.branches[branch].head = id;
+    return c;
+  }
+  function snap(){
+    undoStack.push(JSON.stringify(state));
+    if(undoStack.length>60) undoStack.shift();
+  }
+  function restore(){ state = JSON.parse(undoStack.pop()); render(); }
+  function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  // ---------- logging ----------
+  function logEntry(kind,title,detail){
+    state.logs.unshift({kind,title,detail});
+    if(state.logs.length>60) state.logs.pop();
+  }
+  function setExplain(title,detail,kind){
+    const el = $('explain');
+    el.className = 'explain'+(kind==='err'?' err':kind==='ok'?' ok':'');
+    el.innerHTML = '<div class="t">'+esc(title)+'</div><div class="d">'+detail+'</div>';
+  }
+  function renderLog(){
+    const icons = {info:'i',success:'✓',warn:'!',error:'×'};
+    const colors = {info:'#6ea8ff',success:'#3ddc97',warn:'#ffcc66',error:'#ff6b6b'};
+    $('log').innerHTML = state.logs.map(l=>
+      '<div class="log-item"><div class="log-ic" style="background:'+colors[l.kind]+'">'+icons[l.kind]+'</div>'+
+      '<div class="txt"><b>'+esc(l.title)+'</b><span>'+esc(l.detail)+'</span></div></div>'
+    ).join('');
+  }
+
+  // ---------- actions ----------
+  function fail(title,detail){ setExplain('⚠ '+title,esc(detail),'err'); logEntry('error',title,detail); render(); }
+
+  function doCommit(){
+    const b = state.branches[state.head];
+    if(!b || b.deleted) return fail('无法提交','当前分支不存在。');
+    const raw = $('inCommit').value.trim();
+    const msg = raw || ('Commit on '+b.name);
+    snap();
+    const c = addCommit(state,b.name,[b.head],msg);
+    $('inCommit').value = '';
+    lastAddedId = c.id;
+    logEntry('success','提交 · '+b.name,msg);
+    setExplain('提交成功 ✓','在 <b>'+esc(b.name)+'</b> 上新增提交 <code>'+esc(msg)+'</code>，HEAD 随之向前移动。','ok');
+    after('commit');
+  }
+
+  function doStart(type){
+    const map = {feature:{input:'inFeature',label:'功能名',prefix:'feature/',counter:'fc',from:'develop'},
+                 release:{input:'inRelease',label:'版本号',prefix:'release/',counter:'rc',from:'develop'},
+                 hotfix:{input:'inHotfix',label:'版本号',prefix:'hotfix/',counter:'hc',from:'master'}};
+    const cfg = map[type];
+    if(state.head !== cfg.from){
+      return fail('起点不对',type==='hotfix'?'Hotfix 必须从 <b>master</b> 切出。请先切换分支或点重置。':('Feature / Release 必须从 <b>develop</b> 切出，当前 HEAD 在 '+state.head+'。'));
+    }
+    let val = $(cfg.input).value.trim() || (type==='feature' ? 'my-feature-'+(state[cfg.counter]+1) : '1.0.'+(state.rc+1));
+    state[cfg.counter]++;
+    const name = cfg.prefix+val;
+    if(state.branches[name] && !state.branches[name].deleted) return fail('分支已存在',name+' 已经存在，换一个名字吧。');
+    snap();
+    if(state.branches[name]){ // reuse deleted lane (keep history lane)
+      state.branches[name].deleted = false;
+    } else {
+      initBranch(state,name,type);
+    }
+    state.branches[name].head = state.branches[cfg.from].head;
+    state.branches[name].from = cfg.from;
+    state.head = name;
+    $(cfg.input).value = '';
+    logEntry('success','开始 '+type+' · '+name,'从 '+cfg.from+' 切出，HEAD → '+name);
+    setExplain('已创建 '+esc(name)+' ✓',
+      '从 <b>'+cfg.from+'</b> 的当前提交切出一条新分支，HEAD 已切换到它。接下来在该分支上的提交都会落在这条泳道。','ok');
+    after(type+'Start');
+  }
+
+  function doFinish(type){
+    const map = {feature:{prefix:'feature/',to:'develop'},release:{prefix:'release/',to:'master'},hotfix:{prefix:'hotfix/',to:'master'}};
+    const cfg = map[type];
+    const cur = state.branches[state.head];
+    if(!cur || cur.type!==type || cur.deleted) return fail('不在 '+type+' 分支上','请先切换到一条 '+cfg.prefix+'* 分支再完成，或用“开始”按钮创建一条。');
+    const name = state.head;
+    snap();
+    const tip = cur.head;
+    if(type==='feature'){
+      const c = addCommit(state,'develop',[state.branches.develop.head,tip],'Merge '+name+' into develop');
+      lastAddedId = c.id;
+      state.branches[name].deleted = true;
+      state.head = 'develop';
+      logEntry('success','完成 feature · '+name,'合并回 develop，删除分支');
+      setExplain('Feature 已完成 ✓','<b>'+esc(name)+'</b> 通过一次合并提交并入 <b>develop</b>，随后分支被删除（灰色泳道保留历史）。HEAD 回到 develop。','ok');
+    } else {
+      const ver = name.split('/')[1] || 'v?';
+      const m = addCommit(state,'master',[state.branches.master.head,tip],'Merge '+name+' into master');
+      m.tag = ver;
+      addCommit(state,'develop',[state.branches.develop.head,tip],'Merge '+name+' into develop');
+      lastAddedId = m.id;
+      state.branches[name].deleted = true;
+      state.head = 'develop';
+      logEntry('success','完成 '+type+' · '+name,'合并到 master（tag '+ver+'）并回填 develop');
+      setExplain(type==='release'?'Release 已发布 ✓':'Hotfix 已修复 ✓',
+        '<b>'+esc(name)+'</b> 同时合并到 <b>master</b>（打上版本标签 <code>'+esc(ver)+'</code>）和 <b>develop</b>，确保修复/发布内容不丢失。分支已删除，HEAD 回到 develop。','ok');
+    }
+    after(type+'Finish');
+  }
+
+  function after(type){
+    render();
+    if(tutorial.on){
+      const step = tutorial.steps[tutorial.step];
+      if(step && step.type===type){
+        tutorial.step++;
+        if(tutorial.step>=tutorial.steps.length){
+          tutorial.step = 0;
+          tutorial.on = false;
+          stopAuto();
+          setExplain('🎉 恭喜，走完一轮 Git Flow！','你已经掌握了 feature → release → hotfix 的完整生命周期。可以继续自由操作，或点“重置”再来一遍。','ok');
+        }
+        renderTutorial();
+      }
+    }
+  }
+
+  // ---------- tutorial ----------
+  function renderTutorial(){
+    const box = $('tutSteps');
+    box.innerHTML = tutorial.steps.map((s,i)=>{
+      const cls = !tutorial.on ? '' : (i<tutorial.step?'done':(i===tutorial.step?'active':''));
+      return '<span class="tut-step '+cls+'">'+esc(s.title.split(' ')[0])+'</span>';
+    }).join('');
+    $('btnTutOff').textContent = tutorial.on ? '退出引导' : '开启引导';
+    if(tutorial.on && tutorial.steps[tutorial.step]){
+      const s = tutorial.steps[tutorial.step];
+      $('tutHint').innerHTML = '<b style="color:var(--accent)">'+esc(s.title)+'</b> — '+esc(s.desc);
+      setExplain('引导 · '+s.title,s.desc,'');
+    }
+  }
+  function stopAuto(){ if(tutorial.timer){ clearTimeout(tutorial.timer); tutorial.timer=null; } $('btnTutAuto').textContent='▶ 自动演示'; }
+  function autoRun(){
+    if(tutorial.timer){ stopAuto(); return; }
+    tutorial.on = true; tutorial.step = 0; renderTutorial();
+    $('btnTutAuto').textContent = '⏸ 暂停';
+    const fire = ()=>{
+      if(!tutorial.on) return stopAuto();
+      const s = tutorial.steps[tutorial.step];
+      if(!s){ stopAuto(); return; }
+      if(s.type==='commit') doCommit();
+      else if(s.type.endsWith('Start')) doStart(s.type.replace('Start',''));
+      else doFinish(s.type.replace('Finish',''));
+      tutorial.timer = setTimeout(fire, 900);
+    };
+    tutorial.timer = setTimeout(fire, 400);
+  }
+
+  // ---------- rendering ----------
+  function render(){
+    updateStats();
+    renderGraph();
+    renderLog();
+  }
+  function updateStats(){
+    $('statHead').textContent = state.head;
+    $('statCommits').textContent = state.commits.length;
+    $('statBranches').textContent = Object.values(state.branches).filter(b=>!b.deleted).length;
+  }
+  function renderGraph(){
+    const NS='http://www.w3.org/2000/svg';
+    const svg = $('svg');
+    svg.innerHTML = '';
+    const lanes = state.order.slice();
+    const rowH = 44, top = 46, left = 168, colW = 74;
+    const height = Math.max(240, top + lanes.length*rowH + 40);
+    const maxCol = state.commits.reduce((m,c)=>Math.max(m,c.col),0);
+    const width = Math.max(900, left + (maxCol+2)*colW + 60);
+    svg.setAttribute('width', width);
+    svg.setAttribute('height', height);
+    const yOf = i => top + i*rowH;
+    const laneOf = name => lanes.indexOf(name);
+    const pos = c => ({x:left + c.col*colW, y:yOf(laneOf(c.branch))});
+
+    // lane backgrounds + labels
+    lanes.forEach((name,i)=>{
+      const b = state.branches[name];
+      const y = yOf(i);
+      const bg = document.createElementNS(NS,'rect');
+      bg.setAttribute('x',0); bg.setAttribute('y',y-18);
+      bg.setAttribute('width',width); bg.setAttribute('height',36);
+      bg.setAttribute('class','lane-bg');
+      if(b.deleted) bg.setAttribute('opacity','.35');
+      svg.appendChild(bg);
+
+      const dot = document.createElementNS(NS,'circle');
+      dot.setAttribute('cx',14); dot.setAttribute('cy',y);
+      dot.setAttribute('r',6); dot.setAttribute('fill',COLORS[b.type]);
+      if(b.deleted) dot.setAttribute('opacity','.4');
+      svg.appendChild(dot);
+
+      const lbl = document.createElementNS(NS,'text');
+      lbl.setAttribute('x',28); lbl.setAttribute('y',y+4);
+      lbl.setAttribute('class','lane-label');
+      lbl.setAttribute('fill',b.deleted?'#5a677e':'#c6d2e6');
+      lbl.textContent = name + (b.deleted?' (已删除)':'');
+      svg.appendChild(lbl);
+
+      if(state.head===name && !b.deleted){
+        const hl = document.createElementNS(NS,'text');
+        hl.setAttribute('x',28); hl.setAttribute('y',y+16);
+        hl.setAttribute('class','headbone'); hl.setAttribute('fill',COLORS[b.type]);
+        hl.textContent='HEAD ▸';
+        svg.appendChild(hl);
+      }
+    });
+
+    // edges
+    state.commits.forEach(c=>{
+      const to = pos(c);
+      c.parents.forEach(pid=>{
+        const p = state.commits.find(x=>x.id===pid);
+        if(!p) return;
+        const from = pos(p);
+        const path = document.createElementNS(NS,'path');
+        path.setAttribute('d','M '+from.x+' '+from.y+' C '+(from.x+colW*0.55)+' '+from.y+', '+(to.x-colW*0.55)+' '+to.y+', '+to.x+' '+to.y);
+        path.setAttribute('stroke',COLORS[state.branches[c.branch].type]);
+        path.setAttribute('class','edge'+(c.id===lastAddedId?' new':''));
+        if(state.branches[c.branch].deleted) path.setAttribute('opacity','.45');
+        svg.appendChild(path);
+      });
+    });
+
+    // nodes
+    state.commits.forEach(c=>{
+      const p = pos(c);
+      const g = document.createElementNS(NS,'g');
+      g.setAttribute('class','node'+(c.id===lastAddedId?' new':''));
+      g.style.color = COLORS[state.branches[c.branch].type];
+      const circle = document.createElementNS(NS,'circle');
+      circle.setAttribute('cx',p.x); circle.setAttribute('cy',p.y);
+      circle.setAttribute('r',13);
+      circle.setAttribute('fill',COLORS[state.branches[c.branch].type]);
+      if(state.branches[c.branch].deleted) circle.setAttribute('opacity','.55');
+      const title = document.createElementNS(NS,'title');
+      title.textContent = c.id+' · '+c.branch+' · '+c.message+(c.tag?' · tag '+c.tag:'');
+      g.appendChild(circle);
+      g.appendChild(title);
+      const t = document.createElementNS(NS,'text');
+      t.setAttribute('x',p.x); t.setAttribute('y',p.y+1);
+      t.textContent = c.id.replace('c','');
+      g.appendChild(t);
+      svg.appendChild(g);
+
+      if(c.tag){
+        const pill = document.createElementNS(NS,'rect');
+        pill.setAttribute('x',p.x-22); pill.setAttribute('y',p.y-30);
+        pill.setAttribute('width',44); pill.setAttribute('height',18); pill.setAttribute('rx',9);
+        pill.setAttribute('fill',COLORS.master);
+        svg.appendChild(pill);
+        const tt = document.createElementNS(NS,'text');
+        tt.setAttribute('x',p.x); tt.setAttribute('y',p.y-20);
+        tt.setAttribute('class','tagpill'); tt.textContent = c.tag;
+        svg.appendChild(tt);
+      }
+      if(state.branches[state.head].head===c.id){
+        const h = document.createElementNS(NS,'text');
+        h.setAttribute('x',p.x); h.setAttribute('y',p.y+27);
+        h.setAttribute('class','headbone'); h.setAttribute('fill',COLORS[state.branches[c.branch].type]);
+        h.textContent='HEAD';
+        svg.appendChild(h);
+      }
+    });
+  }
+
+  // ---------- bind UI ----------
+  $('btnCommit').onclick = doCommit;
+  $('btnFeatureStart').onclick = ()=>doStart('feature');
+  $('btnFeatureFinish').onclick = ()=>doFinish('feature');
+  $('btnReleaseStart').onclick = ()=>doStart('release');
+  $('btnReleaseFinish').onclick = ()=>doFinish('release');
+  $('btnHotfixStart').onclick = ()=>doStart('hotfix');
+  $('btnHotfixFinish').onclick = ()=>doFinish('hotfix');
+  $('btnUndo').onclick = ()=>{ if(!undoStack.length){ setExplain('没有可撤销的操作','已经是初始状态啦。',''); return;} restore(); setExplain('已撤销 ↶','回到了上一步的状态。',''); };
+  $('btnReset').onclick = ()=>{ stopAuto(); tutorial.on=false; tutorial.step=0; renderTutorial(); init(); };
+  $('btnTutNext').onclick = ()=>{
+    tutorial.on = true; tutorial.step = (tutorial.step+1)%tutorial.steps.length; renderTutorial();
+  };
+  $('btnTutOff').onclick = ()=>{
+    tutorial.on = !tutorial.on; stopAuto();
+    if(!tutorial.on) tutorial.step=0;
+    renderTutorial();
+    setExplain(tutorial.on?'引导已开启':'引导已关闭',tutorial.on?'按提示点击对应按钮，做对会自动进入下一步。':'你可以自由操作了。','');
+  };
+  $('btnTutAuto').onclick = autoRun;
+
+  init();
+  renderTutorial();
+})();
+</script>
+</body>
+</html>
